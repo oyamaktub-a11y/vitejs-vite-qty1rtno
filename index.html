@@ -1,0 +1,576 @@
+import { useState, useEffect, useRef, useCallback } from "react";
+
+const C={bg:"#0a0010",card:"#10001a",cardBorder:"#3d1a6e",purple:"#7c3aed",purpleLight:"#a855f7",gold:"#d4a017",goldLight:"#f0c040",white:"#f5f0ff",muted:"#9985b3",green:"#25D366",red:"#ef4444"};
+
+function reduceToSingle(n){while(n>9&&n!==11&&n!==22&&n!==33)n=String(n).split("").reduce((a,d)=>a+parseInt(d),0);return n;}
+function digitsSum(n){return String(n).split("").reduce((a,d)=>a+parseInt(d),0);}
+function getPersonalYearSteps(day,month){const y=new Date().getFullYear();const digits=`${String(day).padStart(2,"0")}${String(month).padStart(2,"0")}${y}`.split("").map(Number);const raw=digits.reduce((a,d)=>a+d,0);return{digits,raw,result:reduceToSingle(raw)};}
+function getWeekNumber(){const d=new Date(),s=new Date(d.getFullYear(),0,1);return Math.ceil((((d-s)/86400000)+s.getDay()+1)/7);}
+function getWeekEnergySteps(day,month){const wk=getWeekNumber(),y=new Date().getFullYear();const digits=`${String(day).padStart(2,"0")}${String(month).padStart(2,"0")}${wk}${y}`.split("").map(Number);const raw=digits.reduce((a,d)=>a+d,0);return{digits,raw,result:reduceToSingle(raw),wk};}
+function getMonthNumber(){return new Date().getMonth()+1;}
+function getDayNumber(){return new Date().getDate();}
+function nameToNumber(name){const map={a:1,b:2,c:3,d:4,e:5,f:6,g:7,h:8,i:9,j:1,k:2,l:3,m:4,n:5,o:6,p:7,q:8,r:9,s:1,t:2,u:3,v:4,w:5,x:6,y:7,z:8};return reduceToSingle(name.toLowerCase().replace(/[^a-z]/g,"").split("").reduce((a,c)=>a+(map[c]||0),0));}
+function getPersonalMonth(day,month){return reduceToSingle(getPersonalYearSteps(day,month).result+getMonthNumber());}
+function getDailyMantra(day,month){const today=new Date();const digits=`${String(day).padStart(2,"0")}${String(month).padStart(2,"0")}${String(getDayNumber()).padStart(2,"0")}${String(today.getMonth()+1).padStart(2,"0")}${today.getFullYear()}`.split("").map(Number);return reduceToSingle(digits.reduce((a,d)=>a+d,0));}
+
+const NUM_DATA={
+  1:{title:"O Pioneiro",color:"#FFD700",energy:"Liderança e Início",love:"Intenso e apaixonado, busca um parceiro que o admire",money:"Potencial máximo para empreender e liderar",spirit:"Conexão direta com o EU Superior",challenge:"Ego e controle excessivo",potential:"Inaugurar novos ciclos com poder",archetype:"O Líder Solar",tarot:"O Mago",weekCard:"Ás de Paus"},
+  2:{title:"O Diplomata",color:"#C0C0FF",energy:"Equilíbrio e União",love:"Sensível, parceiro ideal para relações profundas",money:"Parcerias e colaborações trazem prosperidade",spirit:"Intuição aguçada e mediunidade latente",challenge:"Indecisão e dependência emocional",potential:"Criar pontes entre mundos e pessoas",archetype:"A Sacerdotisa",tarot:"A Sacerdotisa",weekCard:"Dois de Copas"},
+  3:{title:"O Criador",color:"#FF69B4",energy:"Expressão e Alegria",love:"Magnético, criativo e comunicativo no amor",money:"Criatividade transforma-se em abundância",spirit:"Canal de mensagens divinas através da arte",challenge:"Dispersão e superficialidade",potential:"Manifestar através da palavra e expressão",archetype:"A Empress",tarot:"A Imperatriz",weekCard:"Três de Paus"},
+  4:{title:"O Construtor",color:"#CD853F",energy:"Estrutura e Disciplina",love:"Leal, seguro e comprometido",money:"Construção sólida de patrimônio duradouro",spirit:"Terra sagrada, ancoragem espiritual",challenge:"Rigidez e resistência à mudança",potential:"Edificar legados que atravessam gerações",archetype:"O Imperador",tarot:"O Imperador",weekCard:"Quatro de Ouros"},
+  5:{title:"O Libertador",color:"#00CED1",energy:"Liberdade e Transformação",love:"Aventureiro e estimulante, precisa de espaço",money:"Múltiplas fontes de renda e adaptação",spirit:"Chamado a expandir fronteiras espirituais",challenge:"Instabilidade e fuga dos compromissos",potential:"Catalisar mudanças profundas no mundo",archetype:"O Hierofante Rebelde",tarot:"O Hierofante",weekCard:"Cinco de Espadas"},
+  6:{title:"O Curador",color:"#7CFC00",energy:"Amor e Cura",love:"Devotado, nutridor e protetor no amor",money:"Abundância vem através do serviço ao próximo",spirit:"Guardião do amor incondicional",challenge:"Excesso de responsabilidade pelos outros",potential:"Curar feridas coletivas com amor puro",archetype:"Os Amantes",tarot:"Os Amantes",weekCard:"Seis de Copas"},
+  7:{title:"O Místico",color:"#9370DB",energy:"Sabedoria e Mistério",love:"Profundo e seletivo, conecta alma a alma",money:"Riqueza através do conhecimento e espiritualidade",spirit:"Acesso aos registros akáshicos",challenge:"Isolamento e excesso de análise",potential:"Revelar verdades ocultas do universo",archetype:"O Ermitão",tarot:"O Ermitão",weekCard:"Sete de Espadas"},
+  8:{title:"O Manifestador",color:"#FFD700",energy:"Poder e Abundância",love:"Intenso, poderoso e transformador no amor",money:"Magnetismo para riqueza e realização material",spirit:"Alquimia entre mundos material e espiritual",challenge:"Materialismo e sede de poder",potential:"Manifestar riqueza e poder em escala",archetype:"A Força",tarot:"A Força",weekCard:"Oito de Ouros"},
+  9:{title:"O Sábio Universal",color:"#FF6347",energy:"Conclusão e Transcendência",love:"Amor universal, compassivo e sem julgamento",money:"Abundância através da generosidade e serviço",spirit:"Mestre espiritual em sua essência mais profunda",challenge:"Dificuldade em soltar o passado",potential:"Transcender limitações e inspirar a humanidade",archetype:"O Eremita Dourado",tarot:"O Hermit",weekCard:"Nove de Copas"},
+  11:{title:"O Iluminado",color:"#E0E0FF",energy:"Iluminação e Intuição Mestra",love:"Amor transcendente, conexão de almas gêmeas",money:"Abundância através da visão e liderança espiritual",spirit:"Número mestre — canal direto do divino",challenge:"Ansiedade e hipersensibilidade",potential:"Iluminar o caminho para a humanidade",archetype:"O Profeta",tarot:"A Justiça",weekCard:"Onze de Estrelas"},
+  22:{title:"O Arquiteto do Destino",color:"#FFD700",energy:"Construção Mestra da Realidade",love:"Amor como missão e construção conjunta",money:"Poder de construir impérios e legados",spirit:"Número mestre — manifestador supremo",challenge:"Perfeccionismo paralisante",potential:"Transformar visões espirituais em realidade",archetype:"O Grande Construtor",tarot:"O Mundo",weekCard:"Vinte e Dois de Ouro"},
+  33:{title:"O Mestre Curador",color:"#FF69B4",energy:"Amor Crístico e Cura Universal",love:"Amor incondicional em sua forma mais pura",money:"Abundância como fruto do serviço sagrado",spirit:"Cristo Cósmico — cura com apenas a presença",challenge:"Sacrifício excessivo de si mesmo",potential:"Elevar a vibração coletiva da humanidade",archetype:"O Cristo Cósmico",tarot:"O Louco Sagrado",weekCard:"Trinta e Três de Luz"},
+};
+
+const MANTRAS={
+  1:["Eu sou o início de tudo que desejo criar.","Lidero minha vida com coragem e clareza.","Minha vontade é uma força sagrada e criadora.","Sou pioneiro do meu próprio destino.","O universo me apoia em cada novo começo."],
+  2:["Confio no fluxo da vida e das relações.","Minha sensibilidade é meu maior dom espiritual.","Estou em paz com quem sou e com quem me cerca.","Equilíbrio é minha essência e minha força.","Abro meu coração para receber e dar amor."],
+  3:["Expresso minha verdade com leveza e alegria.","Minha criatividade é um canal divino.","Manifesto através das palavras e da alegria.","O universo celebra minha expressão autêntica.","Sou um portal de beleza e inspiração."],
+  4:["Construo minha vida sobre alicerces sólidos.","Minha disciplina abre caminho para a abundância.","Cada passo que dou é firme e consciente.","Sou o arquiteto do meu próprio destino.","Confio no processo e honro minha jornada."],
+  5:["Abraço as mudanças como oportunidades sagradas.","Sou livre para ser quem verdadeiramente sou.","A transformação me liberta e me eleva.","Flujo com o rio da vida sem resistência.","Minha liberdade é minha mais alta vibração."],
+  6:["Cuido de mim enquanto cuido do mundo.","O amor que ofereço retorna multiplicado.","Sou um canal de cura e harmonia.","Minha presença transforma e aquece os corações.","Vivo em harmonia com tudo que me cerca."],
+  7:["O silêncio me revela as verdades do universo.","Confio na minha intuição como guia sagrado.","Cada mistério é um convite ao autoconhecimento.","Sou sábio, sereno e conectado ao divino.","O conhecimento que busco já existe em mim."],
+  8:["Sou um imã para a abundância e o poder.","Manifesto prosperidade com integridade e propósito.","Meu poder pessoal está alinhado com o bem maior.","Realizo com maestria tudo que me proponho.","A riqueza flui para mim em todas as formas."],
+  9:["Concluo ciclos com gratidão e sabedoria.","Liberto o que não serve e abro espaço ao novo.","Sou um instrumento de amor universal.","Minha compaixão é minha maior riqueza.","Transcendo limitações e inspiro pelo exemplo."],
+  11:["Sou um canal de luz e iluminação.","Minha intuição é um dom sagrado do universo.","Inspiro os que me cercam pela minha presença.","O divino se comunica através de mim.","Sou ponte entre o visível e o invisível."],
+  22:["Construo legados que transformam o mundo.","Minha visão é grande porque minha missão é grande.","Sou o arquiteto mestre da minha realidade.","O universo me dá poder para realizar o extraordinário.","Manifesto o sagrado no plano material."],
+  33:["Sou amor em sua forma mais pura e poderosa.","Curo pelo simples ato de estar presente.","Minha compaixão eleva a vibração do planeta.","Sirvo ao mundo com amor crístico incondicional.","Sou o Cristo Cósmico em expressão humana."],
+};
+
+const ERVAS={
+  1:{nome:"Alecrim",desc:"Purificação e proteção. Banho para clareza mental e novos começos.",ritual:"Ferva o alecrim, adicione sal grosso e peça clareza para novos projetos.",arcano:"O Mago — Ás de Paus"},
+  2:{nome:"Melissa",desc:"Calmaria, amor e equilíbrio emocional para o coração sensível.",ritual:"Banho frio com melissa fresca às sextas-feiras. Visualize paz nas relações.",arcano:"A Sacerdotisa — Dois de Copas"},
+  3:{nome:"Lavanda",desc:"Alegria criativa, comunicação divina e atração de boas energias.",ritual:"Banho ao entardecer com lavanda e pétalas de rosa. Cante durante o banho.",arcano:"A Imperatriz — Três de Paus"},
+  4:{nome:"Arruda",desc:"Proteção forte, limpeza de energias densas e ancoragem.",ritual:"Banho seco com arruda esfregada nas mãos. Passe da cabeça aos pés.",arcano:"O Imperador — Quatro de Paus"},
+  5:{nome:"Hortelã",desc:"Transformação, liberdade e abertura para novos caminhos.",ritual:"Banho refrescante de hortelã nas quintas-feiras. Visualize portas se abrindo.",arcano:"O Hierofante — Cinco de Espadas"},
+  6:{nome:"Rosa",desc:"Amor incondicional, harmonia familiar e magnetismo afetivo.",ritual:"Banho de pétalas de rosa vermelha e branca às sextas. Peça amor verdadeiro.",arcano:"Os Amantes — Seis de Copas"},
+  7:{nome:"Camomila",desc:"Paz interior, conexão espiritual e clareza intuitiva.",ritual:"Banho de camomila ao luar. Medite 7 minutos após o banho em silêncio.",arcano:"O Ermitão — Sete de Ouros"},
+  8:{nome:"Canela",desc:"Atração de prosperidade, poder pessoal e abundância material.",ritual:"Banho com canela em pau e mel às quartas-feiras. Visualize riqueza fluindo.",arcano:"A Força — Oito de Ouros"},
+  9:{nome:"Manjericão",desc:"Conclusão de ciclos, proteção espiritual e gratidão universal.",ritual:"Banho de encerramento com manjericão às terças. Libere o que não serve mais.",arcano:"O Eremita — Nove de Copas"},
+  10:{nome:"Eucalipto",desc:"Renovação energética, cura profunda e novas perspectivas.",ritual:"Banho quente com eucalipto ao amanhecer. Respire fundo 10 vezes.",arcano:"A Roda da Fortuna — Dez de Paus"},
+  11:{nome:"Erva-cidreira",desc:"Equilíbrio nervoso, paz e proteção da aura para sensitivos.",ritual:"Banho às quintas com erva-cidreira e água de rosas. Peça equilíbrio.",arcano:"A Força — Ás de Copas"},
+  12:{nome:"Sálvia",desc:"Purificação máxima, sabedoria e encerramento do ciclo anual.",ritual:"Defumação e banho de sálvia ao fim do mês. Agradeça e solte o ano.",arcano:"O Mundo — Dez de Copas"},
+};
+const THERMO={
+  1:{score:85,status:"verde",msg:"Semana de alta vibração para negócios! Excelente para iniciar projetos, assinar contratos e fazer aquisições. A energia pioneira está a seu favor."},
+  2:{score:45,status:"amarelo",msg:"Semana de análise e parcerias. Bom para negociar e fortalecer vínculos, mas evite decisões financeiras precipitadas. Ouça mais do que fale."},
+  3:{score:70,status:"verde",msg:"Energia criativa favorece marketing, lançamentos e comunicações. Boas vendas e atração de clientes. Invista em sua visibilidade."},
+  4:{score:60,status:"amarelo",msg:"Semana de estruturação e planejamento. Organize finanças e processos. Não é o momento de grandes apostas — construa com calma."},
+  5:{score:40,status:"vermelho",msg:"Energia instável para grandes gastos. Foque em networking e aprendizado. Evite investimentos impulsivos — a semana pede cautela financeira."},
+  6:{score:75,status:"verde",msg:"Favorável para serviços, atendimento e relações com clientes. Negócios ligados a cuidado, saúde e bem-estar se destacam. Boa semana para receber."},
+  7:{score:35,status:"vermelho",msg:"Semana de introspecção. Poupar é mais sábio do que gastar. Evite grandes movimentações financeiras. Pesquise antes de decidir."},
+  8:{score:95,status:"verde",msg:"SEMANA MÁXIMA para negócios! Alta vibração de manifestação financeira. Excelente para investir, fechar grandes negócios e expandir. Aja com confiança!"},
+  9:{score:50,status:"amarelo",msg:"Semana de conclusão de ciclos. Quite pendências, receba pagamentos atrasados. Não inicie novos negócios — finalize o que está em aberto."},
+  11:{score:80,status:"verde",msg:"Alta intuição para identificar oportunidades. Confie em seu instinto nos negócios. Semana favorável para inovação e projetos com propósito."},
+  22:{score:90,status:"verde",msg:"Semana de manifestação mestre! Grandes projetos e investimentos têm alta chance de sucesso. Pense grande — o universo apoia sua visão."},
+  33:{score:65,status:"amarelo",msg:"Semana de serviço e propósito. Negócios com impacto social prosperam. Foque em agregar valor genuíno — a prosperidade vem pelo amor ao que faz."},
+};
+
+// ASTRO CALC
+function getZodiacSign(lon){const s=["Áries","Touro","Gêmeos","Câncer","Leão","Virgem","Libra","Escorpião","Sagitário","Capricórnio","Aquário","Peixes"];return s[Math.floor(((lon%360)+360)%360/30)%12];}
+function calcPlanet(planet,T){
+  const base={sun:{L:280.46646+36000.76983*T,name:"Sol ☀️"},moon:{L:218.3165+481267.8813*T,name:"Lua ☽"},mercury:{L:252.2509+149474.0722*T,name:"Mercúrio ☿"},venus:{L:181.9798+58517.8156*T,name:"Vênus ♀"},mars:{L:355.433+19140.2993*T,name:"Marte ♂"},jupiter:{L:34.351+3034.9057*T,name:"Júpiter ♃"},saturn:{L:50.0774+1222.1138*T,name:"Saturno ♄"},uranus:{L:314.055+428.4748*T,name:"Urano ♅"},neptune:{L:304.348+218.4862*T,name:"Netuno ♆"}};
+  const p=base[planet];if(!p)return null;
+  const lon=((p.L%360)+360)%360;
+  return{name:p.name,lon,sign:getZodiacSign(lon),degree:Math.floor(lon%30),planet};
+}
+function dateToJD(y,m,d,h=12){if(m<=2){y--;m+=12;}const A=Math.floor(y/100),B=2-A+Math.floor(A/4);return Math.floor(365.25*(y+4716))+Math.floor(30.6001*(m+1))+d+B-1524.5+h/24;}
+function calcChart(day,month,year,hour){const jd=dateToJD(year,month,day,hour||12);const T=(jd-2451545)/36525;return["sun","moon","mercury","venus","mars","jupiter","saturn","uranus","neptune"].map(p=>calcPlanet(p,T));}
+function calcTransits(){const n=new Date();const jd=dateToJD(n.getFullYear(),n.getMonth()+1,n.getDate(),n.getHours());const T=(jd-2451545)/36525;return["sun","moon","mercury","venus","mars","jupiter","saturn"].map(p=>calcPlanet(p,T));}
+function calcAspects(natal,transits){
+  const asps=[];
+  const defs=[{name:"Conjunção",a:0,orb:8,type:"favorável",sym:"☌"},{name:"Sextil",a:60,orb:6,type:"favorável",sym:"⚹"},{name:"Quadratura",a:90,orb:8,type:"atenção",sym:"□"},{name:"Trígono",a:120,orb:8,type:"favorável",sym:"△"},{name:"Oposição",a:180,orb:8,type:"atenção",sym:"☍"}];
+  const influences={
+    "sun-jupiter":{Trígono:"Bênçãos e oportunidades fluem naturalmente. Abra-se para receber abundância.",Conjunção:"Expansão e abundância chegam com força. Grande momento de crescimento.",Quadratura:"Excesso de otimismo pode gerar erros. Equilibre fé com planejamento.",Sextil:"Oportunidades sutis de crescimento. Aja com entusiasmo."},
+    "sun-saturn":{Trígono:"Disciplina traz resultados sólidos. Boa fase para estruturar planos.",Conjunção:"Ciclo de responsabilidade e amadurecimento. Colha o que plantou.",Quadratura:"Obstáculos testam sua disciplina. Persevere — a recompensa virá.",Oposição:"Lições kármicas em relacionamentos. Seja honesto consigo mesmo."},
+    "moon-venus":{Conjunção:"Alta vibração afetiva. Amor, beleza e conexão emocional profunda.",Trígono:"Harmonia nas relações e bem-estar emocional. Abra o coração.",Quadratura:"Tensão entre necessidades e desejos afetivos. Comunicação é chave.",Sextil:"Momentos agradáveis nas relações. Expresse seus sentimentos."},
+    "moon-neptune":{Conjunção:"Intuição e sensibilidade aguçadas. Atenção aos sonhos — trazem mensagens.",Trígono:"Abertura espiritual e criativa. Confie em suas visões.",Quadratura:"Confusão emocional e ilusões. Busque clareza antes de decidir."},
+    "mars-jupiter":{Trígono:"Força de vontade e ambição fluem. Ótimo para projetos e conquistas.",Conjunção:"Energia e iniciativa em alta. Aja com determinação.",Quadratura:"Excesso de energia pode gerar conflitos. Canalize com foco.",Sextil:"Impulso positivo para agir. Bom momento para iniciar projetos."},
+  };
+  transits.forEach(tr=>{
+    natal.forEach(na=>{
+      if(!tr||!na)return;
+      let diff=Math.abs(tr.lon-na.lon);if(diff>180)diff=360-diff;
+      defs.forEach(asp=>{
+        if(Math.abs(diff-asp.a)<=asp.orb){
+          const key1=`${tr.planet}-${na.planet}`,key2=`${na.planet}-${tr.planet}`;
+          const inf=(influences[key1]&&influences[key1][asp.name])||(influences[key2]&&influences[key2][asp.name])||`${asp.name} entre ${tr.name} e seu ${na.name} natal ativa uma transformação importante neste setor da vida.`;
+          asps.push({transit:tr.name,natal:na.name,aspect:asp.name,symbol:asp.sym,type:asp.type,influence:inf,transitSign:tr.sign,natalSign:na.sign,transitDeg:tr.degree,natalDeg:na.degree});
+        }
+      });
+    });
+  });
+  return asps.slice(0,7);
+}
+
+// STORAGE
+async function dbGet(key){try{const r=await window.storage.get(key);return r?JSON.parse(r.value):null;}catch{return null;}}
+async function dbSet(key,val){try{await window.storage.set(key,JSON.stringify(val));return true;}catch{return false;}}
+
+// PARTICLES
+function Particles(){
+  const ref=useRef(null);
+  useEffect(()=>{
+    const c=ref.current,ctx=c.getContext("2d");
+    let w=c.width=window.innerWidth,h=c.height=window.innerHeight;
+    const pts=Array.from({length:55},()=>({x:Math.random()*w,y:Math.random()*h,r:Math.random()*1.5+.4,vx:(Math.random()-.5)*.2,vy:(Math.random()-.5)*.2,a:Math.random()*.45+.1,col:Math.random()>.6?"#d4a017":Math.random()>.5?"#a855f7":"#fff"}));
+    let raf;
+    const draw=()=>{ctx.clearRect(0,0,w,h);pts.forEach(p=>{p.x+=p.vx;p.y+=p.vy;if(p.x<0)p.x=w;if(p.x>w)p.x=0;if(p.y<0)p.y=h;if(p.y>h)p.y=0;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fillStyle=p.col;ctx.globalAlpha=p.a;ctx.fill();});ctx.globalAlpha=1;raf=requestAnimationFrame(draw);};
+    draw();
+    const onResize=()=>{w=c.width=window.innerWidth;h=c.height=window.innerHeight;};
+    window.addEventListener("resize",onResize);
+    return()=>{cancelAnimationFrame(raf);window.removeEventListener("resize",onResize);};
+  },[]);
+  return <canvas ref={ref} style={{position:"fixed",top:0,left:0,pointerEvents:"none",zIndex:0,opacity:.55}}/>;
+}
+
+// LOADING
+function Loading({onDone}){
+  const [p,setP]=useState(0);
+  useEffect(()=>{const iv=setInterval(()=>setP(x=>{if(x>=100){clearInterval(iv);setTimeout(onDone,400);return 100;}return x+2;}),28);return()=>clearInterval(iv);},[onDone]);
+  return(
+    <div style={{position:"fixed",inset:0,background:C.bg,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",zIndex:9999}}>
+      <Particles/>
+      <div style={{position:"relative",zIndex:1,textAlign:"center"}}>
+        <div style={{fontFamily:"'Playfair Display',serif",fontSize:"3.5rem",color:C.gold,textShadow:`0 0 60px ${C.gold}80`,letterSpacing:".1em"}}>OYA</div>
+        <div style={{fontFamily:"'Cormorant Garamond',serif",fontSize:"1.2rem",color:C.purpleLight,letterSpacing:".5em",marginBottom:"2.5rem"}}>MAKTUB</div>
+        <div style={{width:220,height:2,background:"#ffffff10",borderRadius:99,overflow:"hidden",margin:"0 auto 1rem"}}>
+          <div style={{height:"100%",width:`${p}%`,background:`linear-gradient(90deg,${C.purple},${C.gold})`,transition:"width .1s",boxShadow:`0 0 12px ${C.gold}`}}/>
+        </div>
+        <div style={{color:"#ffffff30",fontSize:".6rem",fontFamily:"monospace",letterSpacing:".3em"}}>OS CÓDIGOS DO DESTINO... {p}%</div>
+      </div>
+    </div>
+  );
+}
+
+// NAV
+function Nav({page,setPage,member}){
+  const [open,setOpen]=useState(false);
+  const [scrolled,setScrolled]=useState(false);
+  useEffect(()=>{const fn=()=>setScrolled(window.scrollY>40);window.addEventListener("scroll",fn);return()=>window.removeEventListener("scroll",fn);},[]);
+  const links=[{id:"home",label:"Início"},{id:"ferramentas",label:"Ferramentas"},{id:"servicos",label:"Serviços"},{id:"planos",label:"Assinatura"}];
+  return(
+    <>
+      <nav style={{position:"fixed",top:0,left:0,right:0,zIndex:200,transition:"all .3s",background:scrolled?"rgba(10,0,16,.93)":"transparent",backdropFilter:scrolled?"blur(16px)":"none",borderBottom:scrolled?`1px solid ${C.cardBorder}40`:"none",padding:"0 1.5rem",height:64,display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+        <div onClick={()=>setPage("home")} style={{cursor:"pointer",display:"flex",alignItems:"center",gap:".5rem"}}>
+          <div style={{width:30,height:30,borderRadius:"50%",border:`1px solid ${C.gold}`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:".85rem",color:C.gold}}>✦</div>
+          <div>
+            <div style={{fontFamily:"'Playfair Display',serif",fontSize:".92rem",color:C.gold,letterSpacing:".1em",lineHeight:1.1,textShadow:`0 0 16px ${C.gold}60`}}>OYAMAKTUB</div>
+            <div style={{fontFamily:"'Cormorant Garamond',serif",fontSize:".48rem",color:C.muted,letterSpacing:".2em"}}>OS CÓDIGOS DO SEU DESTINO</div>
+          </div>
+        </div>
+        <div style={{display:"flex",alignItems:"center",gap:".8rem"}}>
+          <div className="desknav" style={{display:"none",gap:"1.5rem"}}>
+            {links.map(l=><button key={l.id} onClick={()=>setPage(l.id)} style={{background:"none",border:"none",color:page===l.id?C.goldLight:C.muted,cursor:"pointer",fontFamily:"'Cormorant Garamond',serif",fontSize:".85rem",letterSpacing:".08em",transition:"color .2s",borderBottom:page===l.id?`1px solid ${C.gold}`:"1px solid transparent"}}>{l.label}</button>)}
+          </div>
+          {member?(
+            <button onClick={()=>setPage("dashboard")} style={{display:"flex",alignItems:"center",gap:".4rem",padding:".4rem .9rem",background:`${C.purple}30`,border:`1px solid ${C.purpleLight}50`,borderRadius:8,color:C.purpleLight,fontFamily:"'Cormorant Garamond',serif",fontSize:".76rem",cursor:"pointer"}}>
+              ✦ {member.nome.split(" ")[0]}
+            </button>
+          ):(
+            <button onClick={()=>setPage("login")} style={{padding:".4rem .9rem",background:`linear-gradient(135deg,${C.gold},#b8860b)`,border:"none",borderRadius:8,color:"#000",fontFamily:"'Playfair Display',serif",fontSize:".72rem",cursor:"pointer",fontWeight:700}}>ENTRAR</button>
+          )}
+          <button onClick={()=>setOpen(o=>!o)} style={{background:"none",border:`1px solid ${C.cardBorder}`,borderRadius:8,color:C.white,cursor:"pointer",padding:".32rem .52rem",fontSize:".95rem"}}>☰</button>
+        </div>
+      </nav>
+      {open&&(
+        <div onClick={()=>setOpen(false)} style={{position:"fixed",inset:0,zIndex:199,background:"rgba(10,0,16,.97)",backdropFilter:"blur(20px)",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:"1.8rem"}}>
+          {[...links,{id:"compatibilidade",label:"Compatibilidade"},{id:"nome",label:"Significado do Nome"},...(member?[{id:"dashboard",label:"Meu Painel"}]:[{id:"login",label:"Entrar / Cadastrar"}])].map(l=>(
+            <button key={l.id} onClick={()=>{setPage(l.id);setOpen(false);}} style={{background:"none",border:"none",color:page===l.id?C.gold:C.white,cursor:"pointer",fontFamily:"'Playfair Display',serif",fontSize:"clamp(1.2rem,5vw,1.8rem)",letterSpacing:".1em"}}>{l.label}</button>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+// UI ATOMS
+function Card({children,style={},glow}){return <div style={{background:C.card,border:`1px solid ${C.cardBorder}`,borderRadius:16,padding:"1.5rem",...(glow?{boxShadow:`0 0 40px ${glow}15`}:{}),...style}}>{children}</div>;}
+function SectionHeader({tag,title,subtitle}){return(<div style={{textAlign:"center",marginBottom:"2.5rem"}}>{tag&&<div style={{fontSize:".58rem",color:C.purpleLight,letterSpacing:".4em",textTransform:"uppercase",marginBottom:".6rem",fontFamily:"'Cormorant Garamond',serif"}}>{tag}</div>}<div style={{fontFamily:"'Playfair Display',serif",fontSize:"clamp(1.4rem,4vw,2.2rem)",color:C.white,marginBottom:".4rem"}}>{title}</div>{subtitle&&<div style={{color:C.muted,fontSize:".82rem",maxWidth:480,margin:"0 auto",fontFamily:"'Cormorant Garamond',serif"}}>{subtitle}</div>}<div style={{width:50,height:1,background:`linear-gradient(90deg,transparent,${C.gold},transparent)`,margin:"1rem auto 0"}}/></div>);}
+function Inp({label,value,onChange,placeholder,type="text",required}){return(<div style={{marginBottom:"1rem"}}><label style={{display:"block",color:C.purpleLight,fontSize:".58rem",letterSpacing:".25em",textTransform:"uppercase",marginBottom:".4rem",fontFamily:"'Cormorant Garamond',serif"}}>{label}{required&&<span style={{color:C.gold}}> *</span>}</label><input type={type} placeholder={placeholder} value={value||""} onChange={e=>onChange(e.target.value)} style={{width:"100%",background:"#1a0530",border:`1px solid ${C.cardBorder}`,borderRadius:10,padding:".7rem 1rem",color:C.white,fontFamily:"'Cormorant Garamond',serif",fontSize:"1rem",outline:"none",boxSizing:"border-box"}}/></div>);}
+function Btn({children,onClick,variant="primary",style={},href,target}){const base={padding:".75rem 1.5rem",borderRadius:10,fontFamily:"'Playfair Display',serif",fontSize:".8rem",letterSpacing:".08em",cursor:"pointer",transition:"all .2s",display:"inline-flex",alignItems:"center",gap:".4rem",textDecoration:"none",border:"none",...style};const v={primary:{background:`linear-gradient(135deg,${C.purple},#5b21b6)`,color:C.white,boxShadow:`0 0 20px ${C.purple}35`},gold:{background:`linear-gradient(135deg,${C.gold},#b8860b)`,color:"#000",fontWeight:700,boxShadow:`0 0 20px ${C.gold}35`},outline:{background:"transparent",border:`1px solid ${C.gold}60`,color:C.gold},ghost:{background:"transparent",border:`1px solid ${C.cardBorder}`,color:C.muted},green:{background:C.green,color:"#fff",boxShadow:`0 0 14px ${C.green}40`}};const s={...base,...v[variant]};if(href)return <a href={href} target={target||"_blank"} rel="noreferrer" style={s}>{children}</a>;return <button onClick={onClick} style={s}>{children}</button>;}
+function PageWrap({title,subtitle,tag,icon,children}){return(<div style={{minHeight:"100vh",paddingTop:100,paddingBottom:"4rem",padding:"100px 1.5rem 4rem",position:"relative",zIndex:1}}><div style={{textAlign:"center",marginBottom:"3rem"}}>{icon&&<div style={{fontSize:"2.6rem",marginBottom:"1rem"}}>{icon}</div>}{tag&&<div style={{fontSize:".58rem",color:C.purpleLight,letterSpacing:".4em",marginBottom:".5rem",fontFamily:"'Cormorant Garamond',serif"}}>{tag}</div>}<div style={{fontFamily:"'Playfair Display',serif",fontSize:"clamp(1.4rem,4vw,2.2rem)",color:C.white,marginBottom:".4rem"}}>{title}</div>{subtitle&&<div style={{color:C.muted,fontSize:".82rem",maxWidth:480,margin:"0 auto",fontFamily:"'Cormorant Garamond',serif"}}>{subtitle}</div>}<div style={{width:50,height:1,background:`linear-gradient(90deg,transparent,${C.gold},transparent)`,margin:"1rem auto 0"}}/></div>{children}</div>);}
+// RESULT CARD
+function ResultCard({num,label,data,extra}){
+  if(!data)return null;
+  const items=[{icon:"💕",k:"love",t:"Amor"},{icon:"💰",k:"money",t:"Prosperidade"},{icon:"✨",k:"spirit",t:"Espiritualidade"},{icon:"⚡",k:"challenge",t:"Desafio"},{icon:"🌟",k:"potential",t:"Potencial"}];
+  return(
+    <div style={{animation:"fadeUp .8s ease both",background:`linear-gradient(135deg,${C.card},#0d0020)`,border:`1px solid ${data.color}40`,borderRadius:20,padding:"clamp(1.5rem,4vw,2.5rem)",maxWidth:700,margin:"0 auto",boxShadow:`0 0 60px ${data.color}12`}}>
+      <div style={{textAlign:"center",marginBottom:"2rem"}}>
+        <div style={{display:"inline-flex",alignItems:"center",justifyContent:"center",width:84,height:84,borderRadius:"50%",background:`radial-gradient(circle,${data.color}25,transparent)`,border:`2px solid ${data.color}70`,fontSize:"2rem",fontFamily:"'Playfair Display',serif",color:data.color,fontWeight:"bold",marginBottom:"1rem",boxShadow:`0 0 40px ${data.color}50`}}>{num}</div>
+        <div style={{fontSize:".56rem",color:C.muted,letterSpacing:".3em",marginBottom:".3rem",fontFamily:"'Cormorant Garamond',serif"}}>{label}</div>
+        <div style={{fontFamily:"'Playfair Display',serif",fontSize:"clamp(1.1rem,3vw,1.5rem)",color:C.gold}}>{data.title}</div>
+        <div style={{color:C.purpleLight,fontSize:".8rem",letterSpacing:".12em",marginTop:".3rem",fontFamily:"'Cormorant Garamond',serif"}}>{data.energy}</div>
+        {extra&&<div style={{color:C.muted,fontSize:".72rem",marginTop:".4rem",fontStyle:"italic",fontFamily:"'Cormorant Garamond',serif"}}>{extra}</div>}
+      </div>
+      <div style={{display:"grid",gap:".65rem",gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))",marginBottom:"1.2rem"}}>
+        {items.map(({icon,k,t})=>(<div key={k} style={{background:"#0d001a",border:`1px solid ${C.cardBorder}`,borderRadius:12,padding:"1rem"}}><div style={{fontSize:".54rem",color:C.purpleLight,letterSpacing:".2em",marginBottom:".3rem",fontFamily:"'Cormorant Garamond',serif"}}>{icon} {t}</div><div style={{color:"#d0c0f0",fontSize:".8rem",lineHeight:1.6,fontFamily:"'Cormorant Garamond',serif"}}>{data[k]}</div></div>))}
+      </div>
+      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:".65rem"}}>
+        <div style={{background:"#0d001a",border:`1px solid ${data.color}30`,borderRadius:12,padding:"1rem",textAlign:"center"}}><div style={{fontSize:".54rem",color:C.muted,letterSpacing:".2em",marginBottom:".5rem",fontFamily:"'Cormorant Garamond',serif"}}>🎨 COR ENERGÉTICA</div><div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:".4rem"}}><div style={{width:14,height:14,borderRadius:"50%",background:data.color,boxShadow:`0 0 8px ${data.color}`}}/><span style={{color:data.color,fontFamily:"'Cormorant Garamond',serif",fontSize:".8rem"}}>{data.color}</span></div></div>
+        <div style={{background:"#0d001a",border:`1px solid ${C.gold}30`,borderRadius:12,padding:"1rem",textAlign:"center"}}><div style={{fontSize:".54rem",color:C.muted,letterSpacing:".2em",marginBottom:".4rem",fontFamily:"'Cormorant Garamond',serif"}}>🃏 ARQUÉTIPO</div><div style={{color:C.gold,fontFamily:"'Playfair Display',serif",fontSize:".78rem"}}>{data.archetype}</div></div>
+      </div>
+    </div>
+  );
+}
+function CalcSteps({digits,raw,result,label}){return(<div style={{maxWidth:700,margin:"0 auto 1.5rem",background:C.card,border:`1px solid ${C.cardBorder}`,borderRadius:14,padding:"1.1rem 1.4rem"}}><div style={{fontSize:".54rem",color:C.purpleLight,letterSpacing:".3em",marginBottom:".7rem",fontFamily:"'Cormorant Garamond',serif"}}>⚡ {label}</div><div style={{display:"flex",flexWrap:"wrap",gap:".2rem",alignItems:"center"}}>{digits.map((d,i)=><span key={i} style={{color:C.gold,fontFamily:"'Playfair Display',serif",fontSize:"1rem"}}>{d}{i<digits.length-1?<span style={{color:C.purpleLight,margin:"0 .1rem",fontSize:".82rem"}}>+</span>:""}</span>)}<span style={{color:C.muted,margin:"0 .4rem",fontSize:".82rem"}}>= {raw}</span>{raw!==result&&<span style={{color:C.purpleLight,fontSize:".82rem"}}>→ {String(raw).split("").join("+")} = <strong style={{color:C.gold,fontSize:"1rem"}}>{result}</strong></span>}</div></div>);}
+// THERMOMETER
+function EnergyThermometer({weekNum}){
+  const data=THERMO[weekNum]||THERMO[5];
+  const color=data.status==="verde"?C.green:data.status==="vermelho"?C.red:"#f59e0b";
+  const label=data.status==="verde"?"🟢 FAVORÁVEL PARA NEGÓCIOS":data.status==="vermelho"?"🔴 MOMENTO DE POUPAR":"🟡 CAUTELA E ANÁLISE";
+  return(
+    <div style={{background:C.card,border:`1px solid ${color}40`,borderRadius:16,padding:"1.5rem",maxWidth:700,margin:"1.2rem auto 0",boxShadow:`0 0 30px ${color}12`}}>
+      <div style={{textAlign:"center",marginBottom:"1rem"}}><div style={{fontSize:".54rem",color:C.muted,letterSpacing:".3em",marginBottom:".3rem",fontFamily:"'Cormorant Garamond',serif"}}>💼 TERMÔMETRO ENERGÉTICO PARA NEGÓCIOS</div><div style={{fontFamily:"'Playfair Display',serif",color,fontSize:"1rem"}}>{label}</div></div>
+      <div style={{position:"relative",height:16,background:"#1a0530",borderRadius:99,overflow:"hidden",marginBottom:".8rem"}}><div style={{position:"absolute",inset:0,background:"linear-gradient(90deg,#ef4444,#f59e0b,#22c55e)",borderRadius:99}}/><div style={{position:"absolute",top:0,bottom:0,right:0,background:C.card,borderRadius:"0 99px 99px 0",width:`${100-data.score}%`,transition:"width 1s ease"}}/><div style={{position:"absolute",top:"50%",left:`${data.score}%`,transform:"translate(-50%,-50%)",width:20,height:20,borderRadius:"50%",background:color,boxShadow:`0 0 10px ${color}`,border:"2px solid #fff"}}/></div>
+      <div style={{textAlign:"center",color,fontFamily:"'Playfair Display',serif",fontSize:"1.3rem",marginBottom:".7rem"}}>{data.score}%</div>
+      <div style={{color:C.muted,fontSize:".8rem",lineHeight:1.7,textAlign:"center",fontFamily:"'Cormorant Garamond',serif"}}>{data.msg}</div>
+    </div>
+  );
+}
+
+// ERVA DO MES
+function ErvaDoMes(){
+  const mes=getMonthNumber();const erva=ERVAS[mes]||ERVAS[1];
+  return(
+    <div style={{background:`linear-gradient(135deg,${C.card},#0d0020)`,border:"1px solid #22c55e40",borderRadius:16,padding:"1.5rem",maxWidth:700,margin:"1.2rem auto 0"}}>
+      <div style={{fontSize:".54rem",color:"#22c55e",letterSpacing:".3em",marginBottom:"1rem",fontFamily:"'Cormorant Garamond',serif"}}>🌿 ERVA DO MÊS — PLANO WEEK</div>
+      <div style={{display:"flex",gap:"1rem",alignItems:"flex-start",flexWrap:"wrap"}}>
+        <div style={{width:60,height:60,borderRadius:"50%",background:"#22c55e20",border:"1px solid #22c55e40",display:"flex",alignItems:"center",justifyContent:"center",fontSize:"1.8rem",flexShrink:0}}>🌿</div>
+        <div style={{flex:1,minWidth:180}}>
+          <div style={{fontFamily:"'Playfair Display',serif",color:"#22c55e",fontSize:"1.05rem",marginBottom:".3rem"}}>{erva.nome}</div>
+          <div style={{color:C.muted,fontSize:".8rem",lineHeight:1.6,marginBottom:".8rem",fontFamily:"'Cormorant Garamond',serif"}}>{erva.desc}</div>
+          <div style={{background:"#22c55e10",border:"1px solid #22c55e30",borderRadius:10,padding:".8rem",marginBottom:".7rem"}}><div style={{fontSize:".54rem",color:"#22c55e",letterSpacing:".2em",marginBottom:".3rem",fontFamily:"'Cormorant Garamond',serif"}}>🛁 RITUAL DO BANHO</div><div style={{color:"#d0c0f0",fontSize:".8rem",lineHeight:1.6,fontFamily:"'Cormorant Garamond',serif"}}>{erva.ritual}</div></div>
+          <div style={{fontSize:".74rem",color:C.gold,fontFamily:"'Cormorant Garamond',serif"}}>🃏 Arcano do Mês: <strong>{erva.arcano}</strong></div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// MANTRA CARD
+function MantraCard({member}){
+  const dailyNum=getDailyMantra(member.dia,member.mes);
+  const mantras=MANTRAS[dailyNum]||MANTRAS[1];
+  const idx=new Date().getDate()%mantras.length;
+  const wkSteps=getWeekEnergySteps(member.dia,member.mes);
+  const thermo=THERMO[wkSteps.result]||THERMO[5];
+  const tCol=thermo.status==="verde"?C.green:thermo.status==="vermelho"?C.red:"#f59e0b";
+  const today=new Date();
+  return(
+    <div style={{background:`linear-gradient(135deg,#1a0535,#0d0020)`,border:`1px solid ${C.gold}40`,borderRadius:20,padding:"2rem",boxShadow:`0 0 40px ${C.gold}10`,position:"relative",overflow:"hidden"}}>
+      <div style={{position:"absolute",top:-40,right:-40,width:140,height:140,borderRadius:"50%",background:`radial-gradient(circle,${C.gold}08,transparent)`,pointerEvents:"none"}}/>
+      <div style={{fontSize:".54rem",color:C.gold,letterSpacing:".4em",marginBottom:"1rem",fontFamily:"'Cormorant Garamond',serif"}}>✦ MANTRA DO DIA — {today.toLocaleDateString("pt-BR",{weekday:"long",day:"numeric",month:"long"}).toUpperCase()}</div>
+      <div style={{fontFamily:"'Playfair Display',serif",fontSize:"clamp(.95rem,3vw,1.2rem)",color:C.white,lineHeight:1.65,fontStyle:"italic",marginBottom:"1rem",padding:"1rem",borderLeft:`3px solid ${C.gold}`,background:"#ffffff04",borderRadius:"0 10px 10px 0"}}>
+        "{mantras[idx]}"
+      </div>
+      <div style={{display:"flex",gap:"1rem",flexWrap:"wrap",alignItems:"center"}}>
+        <div style={{fontSize:".56rem",color:C.muted,fontFamily:"'Cormorant Garamond',serif"}}>Número do dia: <span style={{color:C.gold,fontFamily:"'Playfair Display',serif"}}>{dailyNum}</span></div>
+        <div style={{display:"flex",alignItems:"center",gap:".4rem"}}>
+          <div style={{width:8,height:8,borderRadius:"50%",background:tCol,boxShadow:`0 0 6px ${tCol}`}}/>
+          <div style={{fontSize:".56rem",color:tCol,fontFamily:"'Cormorant Garamond',serif"}}>Negócios: {thermo.status.toUpperCase()}</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// PERSONAL ASTRO TRANSITS
+function PersonalAstroTransits({member}){
+  const [aspects,setAspects]=useState([]);
+  const [natal,setNatal]=useState([]);
+  const [loading,setLoading]=useState(true);
+  useEffect(()=>{
+    setTimeout(()=>{
+      const nc=calcChart(member.dia,member.mes,member.ano,member.hora||12);
+      const tr=calcTransits();
+      setNatal(nc);setAspects(calcAspects(nc,tr));setLoading(false);
+    },600);
+  },[member]);
+  const tCol={"favorável":"#4ade80","atenção":"#facc15","neutro":C.purpleLight};
+  if(loading)return <div style={{textAlign:"center",color:C.muted,padding:"2rem",fontFamily:"'Cormorant Garamond',serif"}}>⚡ Calculando posições planetárias...</div>;
+  return(
+    <div style={{maxWidth:700,margin:"1.2rem auto 0"}}>
+      <SectionHeader tag="🪐 astrologia pessoal" title="Trânsitos Astrológicos" subtitle={`Calculado para ${member.local||"seu local de nascimento"} · ${String(member.hora||12).toString().padStart(2,"0")}h`}/>
+      <Card style={{marginBottom:"1rem"}}>
+        <div style={{fontSize:".54rem",color:C.purpleLight,letterSpacing:".3em",marginBottom:".8rem",fontFamily:"'Cormorant Garamond',serif"}}>🌟 SEU MAPA NATAL</div>
+        <div style={{display:"flex",flexWrap:"wrap",gap:".5rem"}}>
+          {natal.filter(Boolean).slice(0,6).map((p,i)=>(
+            <div key={i} style={{background:"#0d001a",border:`1px solid ${C.cardBorder}`,borderRadius:8,padding:".35rem .75rem",display:"flex",gap:".4rem",alignItems:"center"}}>
+              <span style={{color:C.gold,fontSize:".76rem",fontFamily:"'Cormorant Garamond',serif"}}>{p.name}</span>
+              <span style={{color:C.muted,fontSize:".7rem",fontFamily:"'Cormorant Garamond',serif"}}>em {p.sign} {p.degree}°</span>
+            </div>
+          ))}
+        </div>
+      </Card>
+      {aspects.length===0?(
+        <div style={{textAlign:"center",color:C.muted,padding:"2rem",fontFamily:"'Cormorant Garamond',serif"}}>Nenhum aspecto significativo ativo no momento.</div>
+      ):(
+        <div style={{display:"flex",flexDirection:"column",gap:".7rem"}}>
+          {aspects.map((a,i)=>(
+            <Card key={i}>
+              <div style={{display:"flex",gap:".9rem",alignItems:"flex-start"}}>
+                <div style={{width:40,height:40,borderRadius:"50%",background:`${tCol[a.type]}12`,border:`1px solid ${tCol[a.type]}40`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:"1rem",flexShrink:0,color:tCol[a.type]}}>{a.symbol}</div>
+                <div style={{flex:1}}>
+                  <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:".3rem",flexWrap:"wrap",gap:".3rem"}}>
+                    <div style={{fontFamily:"'Playfair Display',serif",color:C.white,fontSize:".8rem"}}>{a.transit} {a.aspect} {a.natal}</div>
+                    <span style={{background:`${tCol[a.type]}12`,color:tCol[a.type],fontSize:".54rem",letterSpacing:".15em",padding:".12rem .65rem",borderRadius:99,textTransform:"uppercase",fontFamily:"'Cormorant Garamond',serif"}}>{a.type}</span>
+                  </div>
+                  <div style={{color:C.muted,fontSize:".77rem",lineHeight:1.6,fontFamily:"'Cormorant Garamond',serif",marginBottom:".3rem"}}>{a.influence}</div>
+                  <div style={{fontSize:".6rem",color:"#ffffff25",fontFamily:"'Cormorant Garamond',serif"}}>{a.transitSign} {a.transitDeg}° → {a.natalSign} {a.natalDeg}°</div>
+                </div>
+              </div>
+            </Card>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// LOGIN
+function LoginPage({onLogin,setPage}){
+  const [mode,setMode]=useState("login");
+  const [form,setForm]=useState({});
+  const [loading,setLoading]=useState(false);
+  const [error,setError]=useState("");
+  const [plan,setPlan]=useState("week");
+  const set=k=>v=>setForm(f=>({...f,[k]:v}));
+
+  const handleLogin=async()=>{
+    if(!form.email||!form.senha){setError("Preencha email e senha.");return;}
+    setLoading(true);setError("");
+    const m=await dbGet(`member:${form.email}`);
+    if(!m||m.senha!==form.senha){setError("Email ou senha incorretos.");setLoading(false);return;}
+    await dbSet(`member:${form.email}`,{...m,lastLogin:new Date().toISOString()});
+    onLogin(m);setLoading(false);
+  };
+
+  const handleRegister=async()=>{
+    if(!form.nome||!form.email||!form.senha||!form.nascimento){setError("Preencha todos os campos obrigatórios.");return;}
+    const[dia,mes,ano]=form.nascimento.split("/").map(Number);
+    if(!dia||!mes||!ano||ano<1900){setError("Data no formato DD/MM/AAAA");return;}
+    if((plan==="month"||plan==="black")&&(!form.hora||!form.local)){setError("Plano Month/Black requer hora e local de nascimento.");return;}
+    setLoading(true);setError("");
+    const exists=await dbGet(`member:${form.email}`);
+    if(exists){setError("Email já cadastrado.");setLoading(false);return;}
+    const horaNum=form.hora?parseFloat(form.hora.replace(":","."))||12:12;
+    const member={nome:form.nome,email:form.email,senha:form.senha,dia,mes,ano,hora:horaNum,local:form.local||"",plan,createdAt:new Date().toISOString(),lastLogin:new Date().toISOString()};
+    await dbSet(`member:${form.email}`,member);
+    onLogin(member);setLoading(false);
+  };
+
+  return(
+    <PageWrap title={mode==="login"?"Bem-vindo de volta":"Criar sua conta"} subtitle={mode==="login"?"Acesse seu painel vibracional":"Comece sua jornada espiritual"} tag="✦ ÁREA DE MEMBROS ✦" icon="🔮">
+      <div style={{maxWidth:460,margin:"0 auto"}}>
+        <div style={{display:"flex",gap:".4rem",marginBottom:"1.5rem",background:C.card,border:`1px solid ${C.cardBorder}`,borderRadius:12,padding:".3rem"}}>
+          {["login","register"].map(m=><button key={m} onClick={()=>{setMode(m);setError("");}} style={{flex:1,padding:".65rem",border:"none",borderRadius:9,background:mode===m?`linear-gradient(135deg,${C.purple},#5b21b6)`:"transparent",color:mode===m?C.white:C.muted,fontFamily:"'Playfair Display',serif",fontSize:".76rem",letterSpacing:".08em",cursor:"pointer",transition:"all .2s"}}>{m==="login"?"Entrar":"Cadastrar"}</button>)}
+        </div>
+        <Card glow={C.purple}>
+          <Inp label="Email" value={form.email} onChange={set("email")} placeholder="seu@email.com" type="email" required/>
+          <Inp label="Senha" value={form.senha} onChange={set("senha")} placeholder="••••••••" type="password" required/>
+          {mode==="register"&&<>
+            <Inp label="Nome completo" value={form.nome} onChange={set("nome")} placeholder="Como você se chama?" required/>
+            <Inp label="Data de nascimento" value={form.nascimento} onChange={set("nascimento")} placeholder="DD/MM/AAAA" required/>
+            <div style={{marginBottom:"1rem"}}>
+              <label style={{display:"block",color:C.purpleLight,fontSize:".58rem",letterSpacing:".25em",textTransform:"uppercase",marginBottom:".6rem",fontFamily:"'Cormorant Garamond',serif"}}>PLANO</label>
+              <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:".4rem"}}>
+                {[{id:"week",label:"WEEK",price:"R$29,90"},{id:"month",label:"MONTH",price:"R$97,90"},{id:"black",label:"BLACK",price:"R$297,90"}].map(p=>(
+                  <button key={p.id} onClick={()=>setPlan(p.id)} style={{padding:".65rem .2rem",border:`1px solid ${plan===p.id?C.purpleLight:C.cardBorder}`,borderRadius:10,background:plan===p.id?`${C.purple}30`:"transparent",color:plan===p.id?C.purpleLight:C.muted,fontFamily:"'Playfair Display',serif",fontSize:".68rem",cursor:"pointer",transition:"all .2s",textAlign:"center"}}>
+                    <div>{p.label}</div><div style={{fontSize:".58rem",color:plan===p.id?C.gold:C.muted,fontFamily:"'Cormorant Garamond',serif"}}>{p.price}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+            {(plan==="month"||plan==="black")&&<>
+              <div style={{background:`${C.gold}10`,border:`1px solid ${C.gold}30`,borderRadius:10,padding:".8rem",marginBottom:"1rem"}}>
+                <div style={{fontSize:".56rem",color:C.gold,letterSpacing:".2em",marginBottom:".3rem",fontFamily:"'Cormorant Garamond',serif"}}>⭐ ASTROLOGIA PESSOAL</div>
+                <div style={{color:C.muted,fontSize:".76rem",fontFamily:"'Cormorant Garamond',serif"}}>Para trânsitos astrológicos verídicos, precisamos de sua hora e local de nascimento.</div>
+              </div>
+              <Inp label="Hora de nascimento (HH:MM)" value={form.hora} onChange={set("hora")} placeholder="Ex: 14:30" required/>
+              <Inp label="Local de nascimento" value={form.local} onChange={set("local")} placeholder="Ex: São Paulo, SP" required/>
+            </>}
+          </>}
+          {error&&<div style={{color:C.red,fontSize:".78rem",marginBottom:"1rem",padding:".65rem",background:`${C.red}10`,borderRadius:8,border:`1px solid ${C.red}30`,fontFamily:"'Cormorant Garamond',serif"}}>{error}</div>}
+          <Btn onClick={mode==="login"?handleLogin:handleRegister} variant="primary" style={{width:"100%",justifyContent:"center"}}>
+            {loading?"Carregando...":(mode==="login"?"✦ ENTRAR NO MEU PAINEL":"✦ CRIAR MINHA CONTA")}
+          </Btn>
+          {mode==="login"&&<div style={{textAlign:"center",marginTop:"1rem"}}><button onClick={()=>setMode("register")} style={{background:"none",border:"none",color:C.muted,cursor:"pointer",fontFamily:"'Cormorant Garamond',serif",fontSize:".78rem"}}>Ainda não tem conta? <span style={{color:C.purpleLight}}>Cadastre-se</span></button></div>}
+        </Card>
+      </div>
+    </PageWrap>
+  );
+}
+
+// DASHBOARD
+function Dashboard({member,onLogout,setPage}){
+  const pySteps=getPersonalYearSteps(member.dia,member.mes);
+  const wkSteps=getWeekEnergySteps(member.dia,member.mes);
+  const pm=getPersonalMonth(member.dia,member.mes);
+  const hasMonth=member.plan==="month"||member.plan==="black";
+  const planLabel={week:"WEEK 🌙",month:"MONTH ✨",black:"BLACK 👑"};
+  return(
+    <div style={{minHeight:"100vh",paddingTop:84,padding:"84px 1.5rem 4rem",position:"relative",zIndex:1}}>
+      <div style={{maxWidth:800,margin:"0 auto 2rem",display:"flex",justifyContent:"space-between",alignItems:"flex-start",flexWrap:"wrap",gap:"1rem"}}>
+        <div>
+          <div style={{fontSize:".56rem",color:C.purpleLight,letterSpacing:".3em",fontFamily:"'Cormorant Garamond',serif"}}>✦ MEU PAINEL VIBRACIONAL</div>
+          <div style={{fontFamily:"'Playfair Display',serif",fontSize:"clamp(1.2rem,3vw,1.7rem)",color:C.gold}}>Olá, {member.nome.split(" ")[0]} ✦</div>
+          <div style={{color:C.muted,fontSize:".72rem",fontFamily:"'Cormorant Garamond',serif"}}>Plano <span style={{color:C.gold}}>{planLabel[member.plan]||"WEEK"}</span> · {String(member.dia).padStart(2,"0")}/{String(member.mes).padStart(2,"0")}/{member.ano}</div>
+        </div>
+        <div style={{display:"flex",gap:".6rem",flexWrap:"wrap"}}>
+          <Btn onClick={()=>setPage("home")} variant="ghost" style={{fontSize:".72rem",padding:".45rem .9rem"}}>← Início</Btn>
+          <Btn onClick={onLogout} variant="ghost" style={{fontSize:".72rem",padding:".45rem .9rem"}}>Sair</Btn>
+        </div>
+      </div>
+      <div style={{maxWidth:800,margin:"0 auto",display:"flex",flexDirection:"column",gap:"1rem"}}>
+        <MantraCard member={member}/>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(190px,1fr))",gap:"1rem"}}>
+          {[{label:"Ano Pessoal",num:pySteps.result,data:NUM_DATA[pySteps.result],icon:"🌀"},{label:"Semana Pessoal",num:wkSteps.result,data:NUM_DATA[wkSteps.result],icon:"⚡"},{label:"Mês Pessoal",num:pm,data:NUM_DATA[pm],icon:"🌙"}].map(({label,num,data,icon})=>(
+            <Card key={label} glow={data?.color}>
+              <div style={{fontSize:"1.4rem",marginBottom:".4rem"}}>{icon}</div>
+              <div style={{fontSize:".54rem",color:C.muted,letterSpacing:".2em",marginBottom:".2rem",fontFamily:"'Cormorant Garamond',serif"}}>{label}</div>
+              <div style={{display:"flex",alignItems:"baseline",gap:".4rem",marginBottom:".2rem"}}>
+                <span style={{fontFamily:"'Playfair Display',serif",fontSize:"2rem",color:data?.color,textShadow:`0 0 16px ${data?.color}60`}}>{num}</span>
+                <span style={{color:C.muted,fontSize:".75rem",fontFamily:"'Cormorant Garamond',serif"}}>{data?.title}</span>
+              </div>
+              <div style={{color:C.muted,fontSize:".73rem",fontFamily:"'Cormorant Garamond',serif"}}>{data?.energy}</div>
+            </Card>
+          ))}
+        </div>
+        <EnergyThermometer weekNum={wkSteps.result}/>
+        <ErvaDoMes/>
+        {hasMonth?<PersonalAstroTransits member={member}/>:(
+          <Card style={{textAlign:"center",padding:"2rem"}}>
+            <div style={{fontSize:"1.8rem",marginBottom:"1rem"}}>🪐</div>
+            <div style={{fontFamily:"'Playfair Display',serif",color:C.gold,fontSize:"1rem",marginBottom:".5rem"}}>Trânsitos Astrológicos Pessoais</div>
+            <div style={{color:C.muted,fontSize:".8rem",lineHeight:1.7,marginBottom:"1.2rem",fontFamily:"'Cormorant Garamond',serif",maxWidth:380,margin:"0 auto .8rem"}}>Disponível no plano Month e Black. Trânsitos planetários calculados com hora e local de nascimento.</div>
+            <Btn onClick={()=>setPage("planos")} variant="gold" style={{fontSize:".76rem"}}>👑 FAZER UPGRADE</Btn>
+          </Card>
+        )}
+        <Card glow={C.purpleLight}>
+          <div style={{fontSize:".54rem",color:C.purpleLight,letterSpacing:".3em",marginBottom:"1rem",fontFamily:"'Cormorant Garamond',serif"}}>🔮 CONSELHO VIBRACIONAL DA SEMANA</div>
+          <div style={{fontFamily:"'Playfair Display',serif",fontSize:"1rem",color:C.white,lineHeight:1.65,fontStyle:"italic",marginBottom:"1rem"}}>"{NUM_DATA[wkSteps.result]?.potential}"</div>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:".65rem"}}>
+            <div style={{background:"#0d001a",borderRadius:10,padding:".8rem"}}><div style={{fontSize:".54rem",color:"#22c55e",letterSpacing:".2em",marginBottom:".3rem",fontFamily:"'Cormorant Garamond',serif"}}>💕 AMOR</div><div style={{color:C.muted,fontSize:".76rem",fontFamily:"'Cormorant Garamond',serif"}}>{NUM_DATA[wkSteps.result]?.love}</div></div>
+            <div style={{background:"#0d001a",borderRadius:10,padding:".8rem"}}><div style={{fontSize:".54rem",color:C.gold,letterSpacing:".2em",marginBottom:".3rem",fontFamily:"'Cormorant Garamond',serif"}}>💰 DINHEIRO</div><div style={{color:C.muted,fontSize:".76rem",fontFamily:"'Cormorant Garamond',serif"}}>{NUM_DATA[wkSteps.result]?.money}</div></div>
+          </div>
+        </Card>
+        <div style={{textAlign:"center"}}>
+          <Btn href={`https://wa.me/5512996134491?text=${encodeURIComponent(`Olá! Sou ${member.nome}, membro ${(member.plan||"week").toUpperCase()}. Gostaria de suporte.`)}`} variant="green" style={{fontSize:".8rem"}}>💬 Falar com a Oyamaktub</Btn>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// HOME PAGE
+function Home({setPage,member}){
+  const [vis,setVis]=useState(false);
+  useEffect(()=>setTimeout(()=>setVis(true),100),[]);
+  const tools=[{id:"ano",icon:"🌀",title:"Ano Pessoal",desc:"Descubra a energia que rege seu ciclo atual."},{id:"compatibilidade",icon:"💞",title:"Compatibilidade Amorosa",desc:"Veja a compatibilidade energética entre duas pessoas."},{id:"nome",icon:"✨",title:"Significado do Nome",desc:"Revele a vibração espiritual do seu nome."},{id:"semana",icon:"⚡",title:"Energia Semanal",desc:"Termômetro de negócios + energia da semana."}];
+  const servicos=[{icon:"🃏",title:"Cartas",msg:"Olá! Gostaria de agendar uma leitura de Cartas. 🃏",desc:"Consultas oraculares via WhatsApp."},{icon:"🔢",title:"Numerologia",msg:"Olá! Gostaria de uma Consultoria de Numerologia. 🔢",desc:"Mapas numerológicos completos."},{icon:"⭐",title:"Astrologia",msg:"Olá! Gostaria do meu Mapa Astral. ⭐",desc:"Mapa astral e trânsitos completos."},{icon:"🙏",title:"Consultoria",msg:"Olá! Gostaria de uma Consultoria Espiritual. 🙏",desc:"Direcionamento espiritual personalizado."},{icon:"💞",title:"Compatibilidade",msg:"Olá! Gostaria de uma análise de Compatibilidade. 💞",desc:"Análise energética do seu relacionamento."}];
+  return(
+    <div style={{position:"relative",zIndex:1}}>
+      <div style={{minHeight:"100vh",display:"flex",alignItems:"center",position:"relative",overflow:"hidden",padding:"0 1.5rem"}}>
+        <div style={{position:"absolute",inset:0,background:`radial-gradient(ellipse 70% 80% at 65% 50%,${C.purple}18,transparent)`}}/>
+        <div style={{maxWidth:1100,margin:"0 auto",width:"100%",paddingTop:80}}>
+          <div style={{opacity:vis?1:0,transform:vis?"translateY(0)":"translateY(30px)",transition:"all 1.2s ease",maxWidth:550}}>
+            <div style={{fontSize:".58rem",color:C.purpleLight,letterSpacing:".5em",marginBottom:"1.5rem",fontFamily:"'Cormorant Garamond',serif"}}>✦ NUMEROLOGIA · ASTROLOGIA · ESPIRITUALIDADE ✦</div>
+            <div style={{fontFamily:"'Playfair Display',serif",fontSize:"clamp(2.4rem,9vw,5.5rem)",lineHeight:.95,marginBottom:"1rem",color:C.gold,textShadow:`0 0 60px ${C.gold}60`}}>OYAMAKTUB</div>
+            <div style={{fontFamily:"'Cormorant Garamond',serif",fontSize:"clamp(.9rem,2.5vw,1.35rem)",color:C.white,marginBottom:".8rem",letterSpacing:".05em"}}><span style={{color:C.gold,fontWeight:700}}>OS CÓDIGOS</span> DO SEU DESTINO.</div>
+            <div style={{color:C.muted,fontSize:".86rem",lineHeight:1.8,maxWidth:420,marginBottom:"2.5rem",fontFamily:"'Cormorant Garamond',serif"}}>Numerologia, astrologia e direcionamento espiritual em uma experiência premium criada para despertar o seu melhor caminho.</div>
+            <div style={{display:"flex",gap:"1rem",flexWrap:"wrap"}}>
+              {member?<Btn onClick={()=>setPage("dashboard")} variant="gold">✦ MEU PAINEL</Btn>:<Btn onClick={()=>setPage("login")} variant="gold">✦ COMEÇAR AGORA</Btn>}
+              <Btn href={`https://wa.me/5512996134491?text=${encodeURIComponent("Olá! Gostaria de agendar uma consulta. 🔮")}`} variant="outline">AGENDAR CONSULTA 📱</Btn>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div style={{background:`linear-gradient(90deg,${C.card},#130025,${C.card})`,padding:"1.5rem",marginBottom:"4rem"}}>
+        <div style={{maxWidth:900,margin:"0 auto",display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(140px,1fr))",gap:"1rem"}}>
+          {[{icon:"🧑‍💻",t:"Atendimento Humano e Espiritual"},{icon:"✦",t:"Análises Personalizadas"},{icon:"🔒",t:"Sigilo e Profissionalismo"},{icon:"🎯",t:"Direcionamento com Propósito"}].map(({icon,t})=>(<div key={t} style={{textAlign:"center",display:"flex",flexDirection:"column",alignItems:"center",gap:".3rem"}}><div style={{fontSize:"1.1rem"}}>{icon}</div><div style={{color:C.muted,fontSize:".6rem",letterSpacing:".12em",textTransform:"uppercase",fontFamily:"'Cormorant Garamond',serif",lineHeight:1.4}}>{t}</div></div>))}
+        </div>
+      </div>
+      <div style={{padding:"0 1.5rem 5rem",maxWidth:1100,margin:"0 auto"}}>
+        <SectionHeader tag="Autoconhecimento ao seu alcance" title="Ferramentas Gratuitas"/>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:"1.1rem",marginBottom:"2rem"}}>
+          {tools.map(t=>(<div key={t.id} onClick={()=>setPage(t.id)} style={{background:C.card,border:`1px solid ${C.cardBorder}`,borderRadius:16,padding:"2rem 1.5rem",cursor:"pointer",transition:"all .3s"}}><div style={{fontSize:"2.3rem",marginBottom:"1rem"}}>{t.icon}</div><div style={{fontFamily:"'Playfair Display',serif",fontSize:".95rem",color:C.white,marginBottom:".4rem"}}>{t.title}</div><div style={{color:C.muted,fontSize:".76rem",lineHeight:1.7,marginBottom:"1.1rem",fontFamily:"'Cormorant Garamond',serif"}}>{t.desc}</div><div style={{color:C.purpleLight,fontSize:".7rem",letterSpacing:".1em",fontFamily:"'Cormorant Garamond',serif"}}>USAR AGORA →</div></div>))}
+        </div>
+      </div>
+      <div style={{padding:"4rem 1.5rem",background:`linear-gradient(180deg,transparent,${C.card}50,transparent)`}}>
+        <div style={{maxWidth:1100,margin:"0 auto"}}>
+          <SectionHeader tag="Orientação espiritual profunda e transformadora" title="Serviços Premium"/>
+          <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(175px,1fr))",gap:"1rem",marginBottom:"2.5rem"}}>
+            {servicos.map(s=>(<div key={s.title} style={{background:C.card,border:`1px solid ${C.cardBorder}`,borderRadius:14,padding:"1.4rem",textAlign:"center"}}><div style={{fontSize:"2rem",marginBottom:".7rem"}}>{s.icon}</div><div style={{fontFamily:"'Playfair Display',serif",fontSize:".88rem",color:C.white,marginBottom:".4rem"}}>{s.title}</div><div style={{color:C.muted,fontSize:".73rem",lineHeight:1.6,marginBottom:"1rem",fontFamily:"'Cormorant Garamond',serif"}}>{s.desc}</div><Btn href={`https://wa.me/5512996134491?text=${encodeURIComponent(s.msg)}`} variant="ghost" style={{fontSize:".7rem",padding:".4rem .8rem",width:"100%",justifyContent:"center"}}>SAIBA MAIS</Btn></div>))}
+          </div>
+          <div style={{textAlign:"center"}}><Btn href={`https://wa.me/5512996134491?text=${encodeURIComponent("Olá! Gostaria de agendar uma consulta. 🔮")}`} variant="gold">✦ AGENDAR CONSULTA 📱</Btn></div>
+        </div>
+      </div>
+      <div style={{padding:"4rem 1.5rem",maxWidth:1100,margin:"0 auto"}}>
+        <SectionHeader tag="Assinatura mensal" title="OYAMAKTUB PREMIUM" subtitle="Sua jornada, nossa presença."/>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(240px,1fr))",gap:"1.1rem",marginBottom:"2rem"}}>
+          {[{name:"WEEK",price:"R$ 29,90",color:C.purpleLight,feats:["Mantra diário personalizado","Energia semanal + termômetro","Erva do mês + arcanos","Conselho vibracional semanal"]},{name:"MONTH",price:"R$ 97,90",color:C.gold,featured:true,feats:["Tudo do Week","Trânsitos astrológicos verídicos","Mapa natal calculado","1 consulta mensal via WhatsApp","Relatório vibracional mensal"]},{name:"BLACK",price:"R$ 297,90",color:C.white,feats:["Tudo do Month","20 perguntas objetivas/mês","Atendimento VIP","Consultoria personalizada"]}].map(p=>(<div key={p.name} onClick={()=>setPage("planos")} style={{background:p.featured?`linear-gradient(135deg,#1a0535,#0d001f)`:C.card,border:`1px solid ${p.color}50`,borderRadius:16,padding:"1.7rem",cursor:"pointer",transition:"all .3s",position:"relative",transform:p.featured?"scale(1.02)":"none"}}>{p.featured&&<div style={{position:"absolute",top:-12,left:"50%",transform:"translateX(-50%)",background:`linear-gradient(90deg,${C.purple},${C.gold})`,color:"#000",fontSize:".54rem",fontFamily:"'Playfair Display',serif",letterSpacing:".2em",padding:".2rem 1.2rem",borderRadius:99,fontWeight:"bold",whiteSpace:"nowrap"}}>✦ MAIS POPULAR ✦</div>}<div style={{fontFamily:"'Cormorant Garamond',serif",fontSize:".68rem",color:p.color,letterSpacing:".3em",marginBottom:".7rem"}}>OYAMAKTUB {p.name}</div><div style={{fontFamily:"'Playfair Display',serif",fontSize:"clamp(1.4rem,3vw,1.9rem)",color:C.white,fontWeight:"bold",marginBottom:"1rem"}}>{p.price}<span style={{fontSize:".68rem",color:C.muted,fontFamily:"'Cormorant Garamond',serif"}}>/mês</span></div><ul style={{listStyle:"none",padding:0,display:"flex",flexDirection:"column",gap:".45rem"}}>{p.feats.map(f=><li key={f} style={{display:"flex",gap:".4rem",color:C.muted,fontSize:".73rem",fontFamily:"'Cormorant Garamond',serif"}}><span style={{color:p.color,flexShrink:0}}>✦</span>{f}</li>)}</ul></div>))}
+        </div>
+      </div>
+      <div style={{padding:"1.5rem",display:"flex",justifyContent:"center",gap:"1rem",flexWrap:"wrap"}}>
+        <Btn href="https://instagram.com/oyamaktub" style={{background:"linear-gradient(135deg,#833ab4,#fd1d1d,#fcb045)",border:"none",color:"#fff",fontSize:".78rem"}}>📸 INSTAGRAM</Btn>
+        <Btn href={`https://wa.me/5512996134491?text=${encodeURIComponent("Olá! Gostaria de falar com a equipe Oyamaktub.")}`} variant="green" style={{fontSize:".78rem"}}>💬 FALAR AGORA</Btn>
+      </div>
+    </div>
+  );
+}
+
+// TOOL PAGES
+function AnoPessoal(){const [r,setR]=useState(null);const [l,setL]=useState(false);const [f,setF]=useState({});const s=k=>v=>setF(x=>({...x,[k]:v}));const go=()=>{if(!f.nome||!f.nasc)return;setL(true);setTimeout(()=>{const[d,m]=f.nasc.split("/").map(Number);const st=getPersonalYearSteps(d||1,m||1);setR({...st,data:NUM_DATA[st.result],nome:f.nome});setL(false);},1500);};return(<PageWrap title="Ano Pessoal" subtitle="Os códigos que regem seu ciclo atual" tag="✦ NUMEROLOGIA ✦" icon="🌀"><div style={{maxWidth:460,margin:"0 auto 2rem"}}><Card><Inp label="Seu nome completo" value={f.nome} onChange={s("nome")} placeholder="Como você se chama?" required/><Inp label="Data de nascimento" value={f.nasc} onChange={s("nasc")} placeholder="DD/MM (dia e mês)" required/><Btn onClick={go} variant="primary" style={{width:"100%",justifyContent:"center"}}>{l?"⚡ Calculando...":"✦ Revelar Meu Destino"}</Btn></Card></div>{r&&<><CalcSteps {...r} label={`CÁLCULO — ANO PESSOAL ${new Date().getFullYear()}`}/><ResultCard num={r.result} label={`ANO PESSOAL DE ${r.nome.toUpperCase()}`} data={r.data} extra={`Arquétipo: ${r.data?.archetype} · Tarot: ${r.data?.tarot}`}/></>}</PageWrap>);}
+function EnergiaSemana(){const [r,setR]=useState(null);const [l,setL]=useState(false);const [f,setF]=useState({});const s=k=>v=>setF(x=>({...x,[k]:v}));const go=()=>{if(!f.nome||!f.nasc)return;setL(true);setTimeout(()=>{const[d,m]=f.nasc.split("/").map(Number);const st=getWeekEnergySteps(d||1,m||1);setR({...st,data:NUM_DATA[st.result],nome:f.nome});setL(false);},1500);};return(<PageWrap title="Energia da Semana" subtitle="A vibração cósmica dos próximos 7 dias" tag="✦ NUMEROLOGIA SEMANAL ✦" icon="⚡"><div style={{maxWidth:460,margin:"0 auto 2rem"}}><Card><Inp label="Seu nome" value={f.nome} onChange={s("nome")} placeholder="Como você se chama?" required/><Inp label="Data de nascimento" value={f.nasc} onChange={s("nasc")} placeholder="DD/MM (dia e mês)" required/><Btn onClick={go} variant="primary" style={{width:"100%",justifyContent:"center"}}>{l?"⚡ Calculando...":"✦ Revelar Minha Energia"}</Btn></Card></div>{r&&<><CalcSteps {...r} label={`CÁLCULO — SEMANA ${r.wk} DE ${new Date().getFullYear()}`}/><ResultCard num={r.result} label={`SEMANA ${r.wk} — ENERGIA DE ${r.nome.toUpperCase()}`} data={r.data} extra={`Carta da Semana: ${r.data?.weekCard}`}/><EnergyThermometer weekNum={r.result}/></>}</PageWrap>);}
+function Compatibilidade(){
+  const [r,setR]=useState(null);const [l,setL]=useState(false);const [f,setF]=useState({});const s=k=>v=>setF(x=>({...x,[k]:v}));
+  const DB={1:{1:"Dois líderes — intensa atração mas batalha de egos.",2:"Equilíbrio perfeito entre força e sensibilidade.",3:"Química explosiva e criativa.",4:"Forte e estável, mas pode faltar espontaneidade.",5:"Atração elétrica — dinâmico mas instável.",6:"Calor e cuidado — o 6 nutre o que o 1 constrói.",7:"Fascinação mútua — parceiros que se completam.",8:"Poder e ambição — casal de alto impacto.",9:"O 9 expande o 1 — crescimento espiritual intenso."},2:{2:"Amor suave e profundo.",3:"Alegria e sensibilidade. Relação leve e criativa.",4:"Segurança e estabilidade. Cultivem o romance.",5:"Amor intenso com altos e baixos frequentes.",6:"Harmonia natural — um dos pares mais compatíveis.",7:"Profundidade espiritual mútua.",8:"O 8 protege o 2. Poder e sensibilidade em equilíbrio.",9:"Amor universal e compassivo. Relação de cura mútua."}};
+  const getC=(n1,n2)=>{const a=Math.min(n1,n2),b=Math.max(n1,n2);return(DB[a]&&DB[a][b])||`Vibração ${reduceToSingle(n1+n2)} — potencial de crescimento espiritual e transformação mútua.`;};
+  const go=()=>{if(!f.n1||!f.n2)return;setL(true);setTimeout(()=>{const a=nameToNumber(f.n1),b=nameToNumber(f.n2);const c=reduceToSingle(a+b);setR({n1:a,n2:b,combined:c,compat:getC(a,b),score:Math.min(95,50+c*5),d1:NUM_DATA[a],d2:NUM_DATA[b],nome1:f.n1,nome2:f.n2});setL(false);},1500);};
+  return(<PageWrap title="Compatibilidade Amorosa" subtitle="A matemática oculta que une duas almas" tag="✦ AMOR & VIBRAÇÃO ✦" icon="💞"><div style={{maxWidth:460,margin:"0 auto 2rem"}}><Card><Inp label="Primeiro nome" value={f.n1} onChange={s("n1")} placeholder="Nome da primeira pessoa" required/><Inp label="Segundo nome" value={f.n2} onChange={s("n2")} placeholder="Nome da segunda pessoa" required/><Btn onClick={go} variant="primary" style={{width:"100%",justifyContent:"center"}}>{l?"⚡ Calculando...":"✦ Revelar Compatibilidade"}</Btn></Card></div>{r&&(<div style={{animation:"fadeUp .8s ease both",maxWidth:700,margin:"0 auto",display:"flex",flexDirection:"column",gap:"1rem"}}><div style={{display:"grid",gridTemplateColumns:"1fr auto 1fr",gap:"1rem",alignItems:"center",textAlign:"center"}}>{[{nome:r.nome1,num:r.n1,data:r.d1},{nome:r.nome2,num:r.n2,data:r.d2}].map((p,i)=>(<Card key={i} style={{border:`1px solid ${p.data?.color||C.purpleLight}40`}}><div style={{color:C.muted,fontSize:".6rem",letterSpacing:".15em",marginBottom:".4rem",fontFamily:"'Cormorant Garamond',serif"}}>{p.nome.toUpperCase()}</div><div style={{fontSize:"2.3rem",color:p.data?.color||C.gold,fontFamily:"'Playfair Display',serif"}}>{p.num}</div><div style={{color:C.muted,fontSize:".7rem",fontFamily:"'Cormorant Garamond',serif"}}>{p.data?.title}</div></Card>))}<div style={{textAlign:"center"}}><div style={{fontSize:"1.4rem"}}>💫</div><div style={{fontSize:".56rem",color:C.purpleLight,letterSpacing:".15em",fontFamily:"'Cormorant Garamond',serif"}}>VIBRAÇÃO</div><div style={{fontSize:"1.7rem",color:C.gold,fontFamily:"'Playfair Display',serif"}}>{r.combined}</div></div></div><Card style={{border:`1px solid ${C.gold}30`}}><div style={{fontSize:".54rem",color:C.gold,letterSpacing:".3em",marginBottom:"1rem",fontFamily:"'Cormorant Garamond',serif"}}>🔮 LEITURA VIBRACIONAL</div><div style={{color:"#d0c0f0",lineHeight:1.8,fontSize:".86rem",fontFamily:"'Cormorant Garamond',serif"}}>{r.compat}</div></Card><div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:".8rem"}}><Card><div style={{fontSize:".54rem",color:C.purpleLight,letterSpacing:".2em",marginBottom:".5rem",fontFamily:"'Cormorant Garamond',serif"}}>⚡ QUÍMICA</div><div style={{background:`linear-gradient(90deg,${C.purple},${C.gold})`,borderRadius:99,height:6,marginBottom:".4rem",position:"relative",overflow:"hidden"}}><div style={{position:"absolute",right:0,top:0,bottom:0,background:C.card,width:`${100-r.score}%`}}/></div><div style={{color:C.gold,fontFamily:"'Playfair Display',serif",textAlign:"center"}}>{r.score}%</div></Card><Card style={{border:`1px solid ${C.gold}30`}}><div style={{fontSize:".54rem",color:C.gold,letterSpacing:".2em",marginBottom:".4rem",fontFamily:"'Cormorant Garamond',serif"}}>🌟 POTENCIAL</div><div style={{color:C.muted,fontSize:".76rem",fontFamily:"'Cormorant Garamond',serif"}}>{r.combined>=6?"Alto potencial":r.combined>=3?"Médio com dedicação":"Aprendizado intenso"}</div></Card></div></div>)}</PageWrap>);
+}
+function SgnNome(){
+  const [r,setR]=useState(null);const [l,setL]=useState(false);const [nome,setNome]=useState("");
+  const BLQ={1:"Dependência de validação externa",2:"Fronteiras pessoais indefinidas",3:"Autocrítica criativa excessiva",4:"Rigidez e medo de mudanças",5:"Comprometimento e ancoragem",6:"Perfeccionismo e autocobranças",7:"Dificuldade de confiar nos outros",8:"Relação disfuncional com dinheiro",9:"Apego ao passado",11:"Hipersensibilidade e ansiedade",22:"Medo de falhar em grande escala",33:"Negligência do próprio bem-estar"};
+  const go=()=>{if(!nome)return;setL(true);setTimeout(()=>{const n=nameToNumber(nome);setR({num:n,data:NUM_DATA[n],nome});setL(false);},1500);};
+  return(<PageWrap title="Significado Espiritual do Nome" subtitle="O código vibracional que você carrega desde o nascimento" tag="✦ VIBRAÇÃO DO NOME ✦" icon="🔮"><div style={{maxWidth:460,margin:"0 auto 2rem"}}><Card><Inp label="Seu nome completo" value={nome} onChange={setNome} placeholder="Digite seu nome completo" required/><Btn onClick={go} variant="primary" style={{width:"100%",justifyContent:"center"}}>{l?"⚡ Calculando...":"✦ Revelar Meu Nome"}</Btn></Card></div>{r&&(<div style={{animation:"fadeUp .8s ease both",maxWidth:700,margin:"0 auto",display:"flex",flexDirection:"column",gap:".8rem"}}><Card style={{border:`1px solid ${r.data?.color||C.purpleLight}40`,textAlign:"center",padding:"2rem"}}><div style={{fontFamily:"'Playfair Display',serif",fontSize:"clamp(1.2rem,4vw,1.7rem)",color:C.gold,marginBottom:".5rem"}}>{r.nome.toUpperCase()}</div><div style={{display:"inline-flex",alignItems:"center",justifyContent:"center",width:56,height:56,borderRadius:"50%",background:`radial-gradient(circle,${r.data?.color}30,transparent)`,border:`2px solid ${r.data?.color}60`,fontSize:"1.3rem",color:r.data?.color,margin:".8rem auto",boxShadow:`0 0 28px ${r.data?.color}50`,fontFamily:"'Playfair Display',serif"}}>{r.num}</div><div style={{color:C.purpleLight,fontSize:".78rem",letterSpacing:".15em",fontFamily:"'Cormorant Garamond',serif"}}>{r.data?.energy}</div></Card>{[{icon:"🌊",t:"Vibração",v:r.data?.energy},{icon:"🎯",t:"Missão",v:r.data?.potential},{icon:"🧲",t:"Magnetismo",v:r.data?.love},{icon:"✨",t:"Energia Espiritual",v:r.data?.spirit},{icon:"🚧",t:"Bloqueio Energético",v:BLQ[r.num]||r.data?.challenge}].map(({icon,t,v})=>(<Card key={t}><div style={{display:"flex",gap:".9rem",alignItems:"flex-start"}}><div style={{fontSize:"1.2rem",flexShrink:0}}>{icon}</div><div><div style={{fontSize:".54rem",color:C.purpleLight,letterSpacing:".2em",textTransform:"uppercase",marginBottom:".3rem",fontFamily:"'Cormorant Garamond',serif"}}>{t}</div><div style={{color:"#d0c0f0",fontSize:".82rem",lineHeight:1.6,fontFamily:"'Cormorant Garamond',serif"}}>{v}</div></div></div></Card>))}</div>)}</PageWrap>);
+}
+// SERVICOS
+function Servicos(){
+  const ss=[{icon:"🃏",title:"Cartas",desc:"Leitura oracular profunda. Respostas claras sobre amor, missão e destino.",msg:"Olá! Gostaria de agendar uma leitura de Cartas. 🃏"},{icon:"🔢",title:"Numerologia",desc:"Mapa numerológico pessoal, familiar e profissional.",msg:"Olá! Gostaria de uma Consultoria de Numerologia. 🔢"},{icon:"⭐",title:"Astrologia",desc:"Mapa astral completo com trânsitos e progressões.",msg:"Olá! Gostaria do meu Mapa Astral completo. ⭐"},{icon:"🙏",title:"Consultoria Espiritual",desc:"Alinhamento energético, cura e estratégia de vida.",msg:"Olá! Gostaria de uma Consultoria Espiritual. 🙏"},{icon:"💞",title:"Compatibilidade Amorosa",desc:"Análise profunda da vibração e potencial do relacionamento.",msg:"Olá! Gostaria de uma análise de Compatibilidade Amorosa. 💞"}];
+  return(<PageWrap title="Serviços Sagrados" subtitle="Orientação espiritual profunda e transformadora" tag="✦ SERVIÇOS PREMIUM ✦"><div style={{maxWidth:1000,margin:"0 auto",display:"grid",gap:"1.1rem",gridTemplateColumns:"repeat(auto-fit,minmax(250px,1fr))"}}>{ss.map(s=>(<Card key={s.title}><div style={{fontSize:"2.6rem",marginBottom:"1rem"}}>{s.icon}</div><div style={{fontFamily:"'Playfair Display',serif",fontSize:"1rem",color:C.white,marginBottom:".5rem"}}>{s.title}</div><div style={{color:C.muted,fontSize:".78rem",lineHeight:1.7,marginBottom:"1.4rem",fontFamily:"'Cormorant Garamond',serif"}}>{s.desc}</div><div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}><span style={{background:"#25D36615",color:C.green,fontSize:".54rem",letterSpacing:".15em",padding:".2rem .7rem",borderRadius:99,fontFamily:"'Cormorant Garamond',serif"}}>VIA WHATSAPP</span><Btn href={`https://wa.me/5512996134491?text=${encodeURIComponent(s.msg)}`} variant="green" style={{fontSize:".72rem",padding:".42rem .85rem"}}>📱 Agendar</Btn></div></Card>))}</div></PageWrap>);
+}
+
+// PLANOS
+function Planos({setPage}){
+  const ps=[{name:"WEEK",price:"R$ 29,90",color:C.purpleLight,msg:"Olá! Gostaria de assinar o plano OYAMAKTUB WEEK. 🌙",feats:["Mantra diário personalizado por numerologia","Energia semanal personalizada","Termômetro energético para negócios","Erva do mês + arcanos para banhos","Conselho vibracional semanal","1 pergunta objetiva por semana","Prioridade em agendamentos"]},{name:"MONTH",price:"R$ 97,90",color:C.gold,featured:true,msg:"Olá! Gostaria de assinar o plano OYAMAKTUB MONTH. ✨",feats:["Tudo do Week","Trânsitos astrológicos verídicos e pessoais","Mapa natal calculado com hora e local","Previsão energética mensal completa","1 consulta mensal via WhatsApp","5 perguntas objetivas por mês","Relatório vibracional mensal"]},{name:"BLACK",price:"R$ 297,90",color:C.white,msg:"Olá! Gostaria de assinar o plano OYAMAKTUB BLACK. 👑",feats:["Tudo do Month","20 perguntas objetivas por mês","Atendimento VIP prioritário","Consultoria espiritual personalizada","Estratégia energética pessoal","Sessões em datas astrológicas especiais"]}];
+  return(<PageWrap title="Escolha sua Jornada Vibracional" subtitle="Acesso contínuo aos códigos do universo" tag="✦ ASSINATURA PREMIUM ✦" icon="👑"><div style={{maxWidth:1050,margin:"0 auto 2rem",display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(260px,1fr))",gap:"1.4rem",alignItems:"start"}}>{ps.map(p=>(<div key={p.name} style={{background:p.featured?`linear-gradient(135deg,#1a0535,#0d001f)`:C.card,border:`1px solid ${p.color}50`,borderRadius:20,padding:"2rem",position:"relative",transform:p.featured?"scale(1.04)":"none",boxShadow:p.featured?`0 0 60px ${p.color}20`:"none",transition:"all .3s"}}>{p.featured&&<div style={{position:"absolute",top:-13,left:"50%",transform:"translateX(-50%)",background:`linear-gradient(90deg,${C.purple},${C.gold})`,color:"#000",fontSize:".54rem",fontFamily:"'Playfair Display',serif",letterSpacing:".2em",padding:".22rem 1.4rem",borderRadius:99,fontWeight:"bold",whiteSpace:"nowrap"}}>✦ MAIS POPULAR ✦</div>}<div style={{fontFamily:"'Cormorant Garamond',serif",fontSize:".7rem",color:p.color,letterSpacing:".3em",marginBottom:".9rem"}}>OYAMAKTUB {p.name}</div><div style={{fontFamily:"'Playfair Display',serif",fontSize:"clamp(1.6rem,3vw,2.1rem)",color:C.white,fontWeight:"bold",marginBottom:"1.4rem"}}>{p.price}<span style={{fontSize:".7rem",color:C.muted,fontFamily:"'Cormorant Garamond',serif"}}>/mês</span></div><ul style={{listStyle:"none",padding:0,margin:"0 0 1.8rem",display:"flex",flexDirection:"column",gap:".6rem"}}>{p.feats.map(f=><li key={f} style={{display:"flex",gap:".4rem",alignItems:"flex-start",color:"#c0a8e0",fontSize:".78rem",lineHeight:1.5,fontFamily:"'Cormorant Garamond',serif"}}><span style={{color:p.color,flexShrink:0,marginTop:".1rem"}}>✦</span>{f}</li>)}</ul><Btn href={`https://wa.me/5512996134491?text=${encodeURIComponent(p.msg)}`} variant={p.featured?"gold":"outline"} style={{width:"100%",justifyContent:"center",fontSize:".78rem",color:p.featured?"#000":p.color,borderColor:p.color}}>ASSINAR {p.name} 📱</Btn></div>))}</div><div style={{textAlign:"center"}}><button onClick={()=>setPage("login")} style={{background:"none",border:"none",color:C.muted,cursor:"pointer",fontFamily:"'Cormorant Garamond',serif",fontSize:".8rem"}}>Já é membro? <span style={{color:C.purpleLight}}>Faça login aqui</span></button></div></PageWrap>);
+}
+
+// FOOTER
+function Footer({setPage}){return(<footer style={{position:"relative",zIndex:1,borderTop:`1px solid ${C.cardBorder}40`,padding:"2.5rem 1.5rem",textAlign:"center",background:C.card}}><div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:".5rem",marginBottom:".4rem"}}><div style={{width:24,height:24,borderRadius:"50%",border:`1px solid ${C.gold}`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:".72rem",color:C.gold}}>✦</div><div style={{fontFamily:"'Playfair Display',serif",fontSize:"1rem",color:C.gold,textShadow:`0 0 16px ${C.gold}40`}}>OYAMAKTUB</div></div><div style={{color:C.muted,fontSize:".68rem",letterSpacing:".18em",marginBottom:"1.4rem",fontFamily:"'Cormorant Garamond',serif"}}>"Os códigos do seu destino."</div><div style={{display:"flex",gap:"1.1rem",justifyContent:"center",flexWrap:"wrap",marginBottom:"1.4rem"}}>{[["home","Início"],["ferramentas","Ferramentas"],["servicos","Serviços"],["planos","Planos"],["login","Área de Membros"]].map(([id,label])=>(<button key={id} onClick={()=>setPage(id)} style={{background:"none",border:"none",color:C.muted,cursor:"pointer",fontFamily:"'Cormorant Garamond',serif",fontSize:".73rem",letterSpacing:".08em"}}>{label}</button>))}</div><div style={{color:"#ffffff15",fontSize:".6rem",fontFamily:"'Cormorant Garamond',serif"}}>© {new Date().getFullYear()} Oyamaktub · Todos os direitos reservados</div></footer>);}
+
+// APP
+export default function App(){
+  const [loaded,setLoaded]=useState(false);
+  const [page,setPage]=useState("home");
+  const [member,setMember]=useState(null);
+  useEffect(()=>{
+    const ms=new Date();const midnight=new Date(ms.getFullYear(),ms.getMonth(),ms.getDate()+1);
+    const t=setTimeout(()=>setMember(m=>m?{...m,_r:Date.now()}:m),midnight-ms);
+    return()=>clearTimeout(t);
+  },[]);
+  const go=useCallback((p)=>{setPage(p);window.scrollTo({top:0,behavior:"smooth"});},[]);
+  const login=(m)=>{setMember(m);setPage("dashboard");};
+  const logout=()=>{setMember(null);setPage("home");};
+  const pages={home:<Home setPage={go} member={member}/>,ferramentas:<PageWrap title="Ferramentas Gratuitas" subtitle="Acesse os códigos do universo" tag="✦ AUTOCONHECIMENTO ✦"><div style={{maxWidth:900,margin:"0 auto",display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:"1.1rem"}}>{[{id:"ano",icon:"🌀",title:"Ano Pessoal",desc:"Os códigos do seu ciclo atual."},{id:"semana",icon:"⚡",title:"Energia da Semana",desc:"A vibração dos próximos 7 dias."},{id:"compatibilidade",icon:"💞",title:"Compatibilidade Amorosa",desc:"A matemática do seu amor."},{id:"nome",icon:"🔮",title:"Significado do Nome",desc:"O código vibracional do seu nome."}].map(t=>(<div key={t.id} onClick={()=>go(t.id)} style={{background:C.card,border:`1px solid ${C.cardBorder}`,borderRadius:16,padding:"2rem",cursor:"pointer",transition:"all .3s"}}><div style={{fontSize:"2.2rem",marginBottom:"1rem"}}>{t.icon}</div><div style={{fontFamily:"'Playfair Display',serif",fontSize:".92rem",color:C.white,marginBottom:".4rem"}}>{t.title}</div><div style={{color:C.muted,fontSize:".74rem",lineHeight:1.7,fontFamily:"'Cormorant Garamond',serif",marginBottom:"1rem"}}>{t.desc}</div><div style={{color:C.purpleLight,fontSize:".68rem",fontFamily:"'Cormorant Garamond',serif"}}>USAR AGORA →</div></div>))}</div></PageWrap>,ano:<AnoPessoal/>,semana:<EnergiaSemana/>,compatibilidade:<Compatibilidade/>,nome:<SgnNome/>,servicos:<Servicos/>,planos:<Planos setPage={go}/>,login:<LoginPage onLogin={login} setPage={go}/>,dashboard:member?<Dashboard member={member} onLogout={logout} setPage={go}/>:<LoginPage onLogin={login} setPage={go}/>};
+  if(!loaded)return <Loading onDone={()=>setLoaded(true)}/>;
+  return(<><style>{`@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&display=swap');*{box-sizing:border-box;margin:0;padding:0;}body{background:#0a0010;color:#f5f0ff;font-family:'Cormorant Garamond',serif;overflow-x:hidden;}@keyframes fadeUp{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:translateY(0)}}@keyframes pulse{0%,100%{box-shadow:0 0 0 0 #25D36640}50%{box-shadow:0 0 0 10px transparent}}input::placeholder{color:#5a3a7a;}input:focus{border-color:#7c3aed!important;outline:none;}.desknav{display:none!important;}@media(min-width:960px){.desknav{display:flex!important;}}::-webkit-scrollbar{width:4px;}::-webkit-scrollbar-track{background:#0a0010;}::-webkit-scrollbar-thumb{background:#3d1a6e;border-radius:2px;}`}</style><div style={{background:"#0a0010",minHeight:"100vh",position:"relative"}}><Particles/><div style={{position:"fixed",inset:0,background:`radial-gradient(ellipse 100% 50% at 50% 0%,#7c3aed06,transparent)`,pointerEvents:"none",zIndex:0}}/><Nav page={page} setPage={go} member={member}/><main style={{position:"relative",zIndex:1}}>{pages[page]||pages.home}</main><Footer setPage={go}/><a href={`https://wa.me/5512996134491?text=${encodeURIComponent("Olá! Gostaria de falar com a equipe Oyamaktub.")}`} target="_blank" rel="noreferrer" style={{position:"fixed",bottom:"1.5rem",right:"1.5rem",zIndex:300,width:54,height:54,borderRadius:"50%",background:C.green,display:"flex",alignItems:"center",justifyContent:"center",fontSize:"1.4rem",boxShadow:`0 4px 24px ${C.green}70`,textDecoration:"none",animation:"pulse 3s infinite"}}>💬</a></div></>);
+}
